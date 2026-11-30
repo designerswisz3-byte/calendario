@@ -6,6 +6,7 @@
  *
  * Entrada:  scripts/comunidade/banco-temas.md      — o banco, do jeito que ele escreve
  *           scripts/comunidade/importancia.json    — o nível de importância de cada assunto
+ *           scripts/comunidade/topicos.json        — o que dá para falar sobre cada assunto
  * Saída:    src/lib/comunidadeBanco.ts             — GERADO. Edite o .md, não a saída.
  *
  * Por que gerar em vez de digitar: são 138 assuntos com prova e pergunta. Copiar
@@ -23,6 +24,8 @@ import { fileURLToPath } from 'node:url'
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..')
 const md = readFileSync(join(raiz, 'scripts/comunidade/banco-temas.md'), 'utf8')
 const importancia = JSON.parse(readFileSync(join(raiz, 'scripts/comunidade/importancia.json'), 'utf8'))
+const topicos = JSON.parse(readFileSync(join(raiz, 'scripts/comunidade/topicos.json'), 'utf8'))
+delete topicos._
 
 function falhar(mensagem) {
   console.error(`[banco] ${mensagem}`)
@@ -80,7 +83,7 @@ const pilares = PILARES.map(({ secao, letra, dia }) => {
     if (!new RegExp(`^${letra}\\d{2}$`).test(id)) falhar(`identificador fora do padrão em ${secao}: "${idBruto}"`)
     if (ids.has(id)) falhar(`identificador repetido: ${id}`)
     ids.add(id)
-    return { id, tema, assunto, prova, pergunta, recorrente, importancia: importancia[id] ?? 4 }
+    return { id, tema, assunto, prova, pergunta, recorrente, importancia: importancia[id] ?? 4, topicos: topicos[id] ?? [] }
   })
   return { letra, dia, nome, papel: linhaDaRotacao[2], assuntos }
 })
@@ -94,7 +97,7 @@ const largada = tabelaDe('Sequência de largada', 4).map(([quando, assunto, prov
   // A largada é a semana da Black Friday de 2026 e termina em 01/12/2026.
   const data = `2026-${m[2]}-${m[1]}`
   const id = `L-${data}`
-  return { id, data, assunto, prova, pergunta, importancia: importancia[id] ?? 4 }
+  return { id, data, assunto, prova, pergunta, importancia: importancia[id] ?? 4, topicos: topicos[id] ?? [] }
 })
 
 // ---------------------------------------------------------------------------
@@ -110,7 +113,13 @@ const linhasDosCoringas = tabelaDe('Coringas', 3)
 if (linhasDosCoringas.length !== IDS_DOS_CORINGAS.length) {
   falhar(`o documento tem ${linhasDosCoringas.length} coringas e o script conhece ${IDS_DOS_CORINGAS.length}. Atualize IDS_DOS_CORINGAS.`)
 }
-const coringas = linhasDosCoringas.map(([gatilho, angulo, pergunta], i) => ({ id: IDS_DOS_CORINGAS[i], gatilho, angulo, pergunta }))
+const coringas = linhasDosCoringas.map(([gatilho, angulo, pergunta], i) => ({
+  id: IDS_DOS_CORINGAS[i],
+  gatilho,
+  angulo,
+  pergunta,
+  topicos: topicos[IDS_DOS_CORINGAS[i]] ?? [],
+}))
 
 const dinamicas = tabelaDe('Dinâmicas fixas', 3).map(([quando, nome, como]) => ({ quando, nome, como }))
 
@@ -126,6 +135,21 @@ const sazonal = Object.fromEntries(
 const total = pilares.reduce((soma, p) => soma + p.assuntos.length, 0)
 const semNivel = [...ids, ...largada.map((l) => l.id)].filter((id) => !(id in importancia))
 if (semNivel.length) console.warn(`[banco] sem nível em importancia.json (entraram como 4): ${semNivel.join(', ')}`)
+
+/*
+ * Os tópicos são conferidos nos dois sentidos.
+ *
+ * Assunto sem tópico é aviso: o card aparece, só sem o norte — e o aviso diz
+ * quais faltam escrever quando o banco ganhar assunto novo. Tópico para um
+ * assunto que NÃO existe é erro: é identificador digitado errado, e o texto
+ * ficaria escrito sem nunca aparecer em tela nenhuma.
+ */
+const todosOsIds = new Set([...ids, ...largada.map((l) => l.id), ...IDS_DOS_CORINGAS])
+const orfaos = Object.keys(topicos).filter((id) => !todosOsIds.has(id))
+if (orfaos.length) falhar(`topicos.json tem tópicos para assuntos que não existem: ${orfaos.join(', ')}`)
+const semTopico = [...todosOsIds].filter((id) => !(topicos[id]?.length))
+if (semTopico.length) console.warn(`[banco] sem tópicos em topicos.json: ${semTopico.join(', ')}`)
+const totalDeTopicos = Object.values(topicos).reduce((soma, lista) => soma + lista.length, 0)
 
 const saida = `/*
  * GERADO por scripts/gerar-banco-comunidade.mjs — não edite à mão.
@@ -150,6 +174,8 @@ export interface AssuntoDoBanco {
   /** O dado muda toda semana, então o assunto se renova sozinho. */
   recorrente: boolean
   importancia: Importancia
+  /** O que dá para falar sobre o assunto, em poucos pontos. Um norte, não um roteiro. */
+  topicos: string[]
 }
 
 export interface Pilar {
@@ -169,6 +195,8 @@ export interface AssuntoDaLargada {
   prova: string
   pergunta: string
   importancia: Importancia
+  /** O que dá para falar sobre o assunto, em poucos pontos. Um norte, não um roteiro. */
+  topicos: string[]
 }
 
 export interface Coringa {
@@ -176,6 +204,8 @@ export interface Coringa {
   gatilho: string
   angulo: string
   pergunta: string
+  /** O que dá para falar sobre o assunto, em poucos pontos. Um norte, não um roteiro. */
+  topicos: string[]
 }
 
 export interface Dinamica {
@@ -202,4 +232,4 @@ export const DINAMICAS: Dinamica[] = ${JSON.stringify(dinamicas, null, 2)}
 export const SAZONAL: Record<string, GanchoDoMes> = ${JSON.stringify(sazonal, null, 2)}
 `
 writeFileSync(join(raiz, 'src/lib/comunidadeBanco.ts'), saida)
-console.log(`[banco] ${total} assuntos em ${pilares.length} pilares (${pilares.map((p) => `${p.letra}:${p.assuntos.length}`).join(' ')}) · largada: ${largada.length} · coringas: ${coringas.length} · dinâmicas: ${dinamicas.length} · meses: ${Object.keys(sazonal).length}`)
+console.log(`[banco] ${total} assuntos em ${pilares.length} pilares (${pilares.map((p) => `${p.letra}:${p.assuntos.length}`).join(' ')}) · largada: ${largada.length} · coringas: ${coringas.length} · dinâmicas: ${dinamicas.length} · meses: ${Object.keys(sazonal).length} · tópicos: ${totalDeTopicos}`)

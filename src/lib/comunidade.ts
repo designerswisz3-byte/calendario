@@ -136,6 +136,8 @@ export interface AssuntoDoDia {
   recorrente: boolean
   /** Coringa não tem nível: ele entra porque aconteceu, não porque é a vez dele. */
   importancia: Importancia | null
+  /** O que dá para falar sobre o assunto. Vazio quando ainda não foi escrito. */
+  topicos: string[]
 }
 
 function doPilar(pilar: Pilar, assunto: AssuntoDoBanco): AssuntoDoDia {
@@ -149,6 +151,7 @@ function doPilar(pilar: Pilar, assunto: AssuntoDoBanco): AssuntoDoDia {
     pergunta: assunto.pergunta,
     recorrente: assunto.recorrente,
     importancia: assunto.importancia,
+    topicos: assunto.topicos,
   }
 }
 
@@ -168,6 +171,7 @@ for (const item of LARGADA) {
     pergunta: item.pergunta,
     recorrente: false,
     importancia: item.importancia,
+    topicos: item.topicos,
   })
 }
 for (const coringa of CORINGAS) {
@@ -181,6 +185,7 @@ for (const coringa of CORINGAS) {
     pergunta: coringa.pergunta,
     recorrente: false,
     importancia: null,
+    topicos: coringa.topicos,
   })
 }
 

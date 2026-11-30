@@ -549,6 +549,32 @@ export default function ComunidadePage() {
                       {assunto.assunto}
                     </h3>
 
+                    {/*
+                      O que falar vem antes da prova e da pergunta, na ordem
+                      em que ele monta o post: primeiro decide o que vai dizer,
+                      depois separa o que mostrar, e fecha com a pergunta.
+
+                      São pontos curtos de propósito. Um parágrafo pronto seria
+                      lido em voz alta e soaria como texto de outra pessoa; o
+                      tópico só lembra o caminho, e as palavras são dele.
+                    */}
+                    {assunto.topicos.length > 0 && (
+                      <div className="space-y-1" data-topicos>
+                        <Rotulo>O que falar</Rotulo>
+                        <ul className="space-y-1 text-sm leading-relaxed">
+                          {assunto.topicos.map((topico) => (
+                            <li key={topico} className="flex gap-2">
+                              <span
+                                className="mt-[0.55rem] h-1 w-1 shrink-0 rounded-full bg-primary/70"
+                                aria-hidden
+                              />
+                              <span>{topico}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
                     <div className="space-y-1">
                       <Rotulo>
                         {assunto.origem === 'coringa' ? 'Ângulo do post' : 'Prova para trazer'}
