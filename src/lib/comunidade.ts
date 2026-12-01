@@ -9,16 +9,15 @@
  * pilar do dia. É isso que tira a fricção de decisão, que é o que mata a
  * constância, e é isso que ensina ao grupo a rotina da semana.
  *
- * Dentro de cada pilar, os assuntos andam em fila: o da semana que vem é o
- * próximo da lista. Cada pilar tem a sua fila e o seu tamanho, então as sete
- * giram de forma independente — a de segunda recomeça depois de 18 semanas, as
- * outras depois de 20.
+ * Dentro de cada pilar, a pauta oferece TRÊS ideias por dia, tiradas de três
+ * filas que andam uma posição por semana (ver ideiasDoDia). Ele escolhe a que
+ * cabe no dia; as outras voltam mais adiante.
  *
- * Três coisas valem mais do que a fila:
- *   · a SEQUÊNCIA DE LARGADA, que tem data marcada (a semana da Black Friday);
- *   · o que ele ESCOLHEU para o dia, trocando o assunto sugerido por outro do
- *     pilar ou por um coringa;
- *   · o que ele de fato MARCOU como falado, que é o registro.
+ * Duas coisas valem mais do que as filas:
+ *   · a SEQUÊNCIA DE LARGADA, que tem data marcada (a semana da Black Friday)
+ *     e entra como uma das três ideias do dia;
+ *   · o que ele de fato MARCOU como falado, que é o registro — inclusive
+ *     quando é um coringa ou outro assunto do pilar, fora das três ideias.
  *
  * O texto dos assuntos não mora aqui: vem de comunidadeBanco.ts, que é gerado
  * a partir do documento dele (scripts/comunidade/banco-temas.md).
@@ -206,26 +205,69 @@ export function pilarDoDia(data: string): Pilar {
   return PILAR_DO_DIA.get(new Date(paraUTC(data)).getUTCDay())!
 }
 
-/**
- * O assunto que a pauta sugere para uma data.
- *
- * `null` antes do início do grupo. A largada tem data marcada e vence a fila;
- * depois dela, cada pilar anda uma posição por semana.
- */
-export function assuntoSugerido(data: string): AssuntoDoDia | null {
-  if (data < INICIO_DO_GRUPO) return null
+/** Quantas ideias a pauta oferece por dia. */
+export const IDEIAS_POR_DIA = 3
 
-  const daLargada = LARGADA_POR_DATA.get(data)
-  if (daLargada) return ASSUNTO_POR_ID.get(daLargada.id)!
+/**
+ * As ideias de assunto que a pauta oferece para uma data — três por dia.
+ *
+ * ----------------------------------------------------------------------------
+ * Por que três, e não uma
+ * ----------------------------------------------------------------------------
+ * Com um assunto só, o dia em que faltava a prova (o print, a foto, o número)
+ * virava dia sem post — ou dia de abrir a lista inteira do pilar para escolher
+ * outro, que é exatamente a decisão que a pauta existe para poupar. Três
+ * ideias do mesmo pilar resolvem sem tirar a rotina: ele escolhe a que cabe
+ * no dia, e as outras duas voltam mais adiante.
+ *
+ * ----------------------------------------------------------------------------
+ * Como as três são escolhidas
+ * ----------------------------------------------------------------------------
+ * Cada pilar tem três filas andando juntas, uma posição por semana, que
+ * começam em pontos afastados da lista — no início, a um terço e a dois
+ * terços. A primeira é a mesma fila de antes: o assunto que a pauta sugeria
+ * num dia continua entre as ideias daquele dia.
+ *
+ * Começar afastado é o que dá variedade. O banco agrupa os assuntos por
+ * tema (os três primeiros de segunda são todos de "Fechamento"); pegar três
+ * vizinhos daria três versões da mesma conversa.
+ *
+ * Na largada, o assunto com data marcada ocupa o lugar da primeira fila.
+ *
+ * ----------------------------------------------------------------------------
+ * A ordem
+ * ----------------------------------------------------------------------------
+ * Da mais para a menos relevante, pelo nível de importância. No empate vale a
+ * ordem das filas — não há desempate inventado: dois assuntos "Alto" são
+ * igualmente relevantes, e a lista só precisa pôr um antes do outro.
+ *
+ * Vazia antes do início do grupo.
+ */
+export function ideiasDoDia(data: string): AssuntoDoDia[] {
+  if (data < INICIO_DO_GRUPO) return []
 
   const pilar = pilarDoDia(data)
+  const total = pilar.assuntos.length
   // A primeira vez que este dia da semana acontece na rotação.
   const inicio = paraUTC(INICIO_DA_ROTACAO)
   const ateOPrimeiro = (pilar.dia - new Date(inicio).getUTCDay() + 7) % 7
   const primeiro = inicio + ateOPrimeiro * DIA_EM_MS
   const semanas = Math.round((paraUTC(data) - primeiro) / (7 * DIA_EM_MS))
-  const posicao = ((semanas % pilar.assuntos.length) + pilar.assuntos.length) % pilar.assuntos.length
-  return doPilar(pilar, pilar.assuntos[posicao])
+  const passo = Math.ceil(total / IDEIAS_POR_DIA)
+
+  const ideias: AssuntoDoDia[] = []
+  for (let fila = 0; fila < IDEIAS_POR_DIA; fila++) {
+    // O resto de número negativo é negativo em JavaScript; a soma corrige
+    // para as semanas da largada, que vêm antes do início da rotação.
+    const posicao = (((semanas + fila * passo) % total) + total) % total
+    ideias.push(doPilar(pilar, pilar.assuntos[posicao]))
+  }
+
+  const daLargada = LARGADA_POR_DATA.get(data)
+  if (daLargada) ideias[0] = ASSUNTO_POR_ID.get(daLargada.id)!
+
+  // `sort` é estável: no empate de nível, fica a ordem das filas.
+  return ideias.sort((a, b) => (b.importancia ?? 0) - (a.importancia ?? 0))
 }
 
 // ---------------------------------------------------------------------------

@@ -6,7 +6,7 @@ import {
   ChevronRight,
   Copy,
   Repeat,
-  Shuffle,
+  Plus,
   TriangleAlert,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -29,7 +29,7 @@ import {
   PONTOS_DE_ATENCAO,
   ROTULO_DE_IMPORTANCIA,
   assuntoPorId,
-  assuntoSugerido,
+  ideiasDoDia,
   dinamicasDoDia,
   ganchoDaSemana,
   pilarDoDia,
@@ -177,6 +177,185 @@ function OpcaoDeAssunto({
   )
 }
 
+/**
+ * Uma ideia de assunto, fechada numa linha que abre ao toque.
+ *
+ * ----------------------------------------------------------------------------
+ * Por que fechada
+ * ----------------------------------------------------------------------------
+ * São três ideias por dia, e cada uma tem tópicos, prova e pergunta. Abertas,
+ * as três fariam do dia uma página inteira, e da semana, vinte e uma. Fechada,
+ * a ideia é uma linha: dá para bater o olho nas três, ver qual pesa mais e
+ * abrir só a que interessa.
+ *
+ * O cabeçalho é um botão de verdade (`aria-expanded`), e não um `<details>`:
+ * quem controla o que está aberto é a página, que precisa abrir a ideia
+ * sozinha quando ela acaba de ser escolhida na lista de coringas.
+ */
+function IdeiaDoDia({
+  ideia,
+  aberta,
+  falada,
+  escolhida,
+  jaFalouEm,
+  onAlternar,
+  onMarcar,
+  onCopiar,
+}: {
+  ideia: AssuntoDoDia
+  aberta: boolean
+  /** É esta a ideia marcada como falada neste dia. */
+  falada: boolean
+  /** Não veio das três da pauta: ele a trouxe da lista do pilar ou dos coringas. */
+  escolhida: boolean
+  /** A data, se já foi falada em OUTRO dia. */
+  jaFalouEm: string | null
+  onAlternar: () => void
+  onMarcar: () => void
+  onCopiar: () => void
+}) {
+  const idDoPainel = React.useId()
+  const detalhe = [
+    ideia.origem === 'pilar' ? ideia.tema : ideia.grupo,
+    escolhida && ideia.origem === 'pilar' ? 'escolhido por você' : null,
+  ].filter(Boolean)
+
+  return (
+    <div
+      data-ideia={ideia.id}
+      className={cn(
+        'overflow-hidden rounded-lg border transition-colors',
+        falada ? 'border-primary/50 bg-primary/[0.06]' : 'border-border/70 bg-background/40',
+      )}
+    >
+      <button
+        type="button"
+        aria-expanded={aberta}
+        aria-controls={idDoPainel}
+        onClick={onAlternar}
+        className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-foreground/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <ChevronRight
+          className={cn(
+            'mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200',
+            aberta && 'rotate-90',
+          )}
+          aria-hidden
+        />
+        <span className="min-w-0 flex-1 space-y-0.5">
+          <span className="block text-sm font-semibold leading-snug sm:text-[0.95rem]" data-assunto>
+            {ideia.assunto}
+          </span>
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+            <span>{detalhe.join(' · ')}</span>
+            {ideia.recorrente && (
+              <span
+                className="inline-flex items-center gap-1"
+                title="O dado muda toda semana, então o assunto se renova sozinho."
+              >
+                <Repeat className="h-3 w-3" aria-hidden />
+                recorrente
+              </span>
+            )}
+            {jaFalouEm && <span className="text-primary">já falado em {formatShortDate(jaFalouEm)}</span>}
+          </span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-1.5">
+          {falada && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[0.7rem] font-medium text-primary-foreground">
+              <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+              Falado
+            </span>
+          )}
+          {ideia.importancia ? (
+            <SeloDeImportancia nivel={ideia.importancia} />
+          ) : (
+            <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[0.7rem] font-medium text-amber-700 dark:text-amber-300">
+              Coringa
+            </span>
+          )}
+        </span>
+      </button>
+
+      {aberta && (
+        <div id={idDoPainel} className="space-y-3 border-t border-border/60 px-3 py-3 sm:pl-[2.375rem]">
+          {/*
+            O que falar vem antes da prova e da pergunta, na ordem em que ele
+            monta o post: primeiro decide o que vai dizer, depois separa o que
+            mostrar, e fecha com a pergunta.
+
+            São pontos curtos de propósito. Um parágrafo pronto seria lido em
+            voz alta e soaria como texto de outra pessoa; o tópico só lembra o
+            caminho, e as palavras são dele.
+          */}
+          {ideia.topicos.length > 0 && (
+            <div className="space-y-1" data-topicos>
+              <Rotulo>O que falar</Rotulo>
+              <ul className="space-y-1 text-sm leading-relaxed">
+                {ideia.topicos.map((topico) => (
+                  <li key={topico} className="flex gap-2">
+                    <span
+                      className="mt-[0.55rem] h-1 w-1 shrink-0 rounded-full bg-primary/70"
+                      aria-hidden
+                    />
+                    <span>{topico}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="space-y-1">
+            <Rotulo>{ideia.origem === 'coringa' ? 'Ângulo do post' : 'Prova para trazer'}</Rotulo>
+            <p className="text-sm leading-relaxed">{ideia.prova}</p>
+          </div>
+
+          <div className="space-y-1">
+            <Rotulo>Pergunta pro grupo</Rotulo>
+            <div className="flex items-start gap-2 rounded-lg bg-foreground/[0.04] px-3 py-2">
+              <p className="min-w-0 flex-1 text-sm leading-relaxed">{ideia.pergunta}</p>
+              <button
+                type="button"
+                onClick={onCopiar}
+                aria-label="Copiar a pergunta"
+                title="Copiar a pergunta"
+                className="mt-0.5 shrink-0 rounded p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={falada}
+            onClick={onMarcar}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+              falada
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-background/60 text-foreground hover:border-primary/50',
+            )}
+          >
+            <span
+              className={cn(
+                'flex h-4 w-4 items-center justify-center rounded border',
+                falada ? 'border-primary-foreground/60' : 'border-muted-foreground/50',
+              )}
+              aria-hidden
+            >
+              {falada && <Check className="h-3 w-3" strokeWidth={3} />}
+            </span>
+            Falei sobre esse tema
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function ComunidadePage() {
   const hoje = todayKey()
   /*
@@ -188,14 +367,16 @@ export default function ComunidadePage() {
    */
   const [segunda, setSegunda] = React.useState(() => segundaDaSemana(hoje))
   /*
-   * O assunto que ele escolheu para um dia AINDA NÃO marcado.
+   * O assunto que ele trouxe de fora das três ideias, para um dia.
    *
-   * Fica só nesta tela, de propósito: enquanto o dia não foi falado, a troca
-   * é intenção, não registro. O que vai para o banco é o assunto do dia em que
-   * ele marca "falei" — aí sim, com o identificador do que foi escolhido.
+   * Fica só nesta tela, de propósito: enquanto não foi marcado como falado, é
+   * intenção, não registro. O que vai para o banco é o assunto em que ele
+   * marca "falei".
    */
-  const [escolhas, setEscolhas] = React.useState<Record<string, string>>({})
-  const [trocando, setTrocando] = React.useState<string | null>(null)
+  const [extras, setExtras] = React.useState<Record<string, string>>({})
+  /** As ideias abertas, por `data|id`. Várias podem estar abertas ao mesmo tempo. */
+  const [abertas, setAbertas] = React.useState<Set<string>>(() => new Set())
+  const [escolhendo, setEscolhendo] = React.useState<string | null>(null)
 
   const { data: falados = [], error: erroDosFalados } = useTemasFalados()
   const marcar = useMarcarFalado()
@@ -210,10 +391,9 @@ export default function ComunidadePage() {
   /*
    * A última vez que cada assunto foi falado.
    *
-   * A fila de cada pilar recomeça depois de 18 ou 20 semanas, e ele pode
-   * trocar o assunto de um dia por outro da lista. Nos dois casos, saber que
-   * o assunto já foi falado — e quando — muda o que fazer: aprofundar em vez
-   * de repetir a mesma abertura para o mesmo grupo.
+   * As filas de cada pilar recomeçam, e a mesma ideia volta em outras
+   * semanas. Saber que ela já foi falada — e quando — muda a escolha do dia:
+   * pegar uma das outras duas, ou aprofundar em vez de repetir a abertura.
    */
   const ultimaVezDoAssunto = React.useMemo(() => {
     const mapa = new Map<string, string>()
@@ -226,28 +406,66 @@ export default function ComunidadePage() {
 
   const dias = Array.from({ length: 7 }, (_, indice) => {
     const data = somarDias(segunda, indice)
-    const sugerido = assuntoSugerido(data)
+    const daPauta = ideiasDoDia(data)
     const gravado = faladoNoDia.get(data)
     /*
-     * A ordem importa: o que foi gravado vence o que foi escolhido, que vence
-     * o que a pauta sugere. Um identificador gravado que o banco de temas não
-     * conhece mais (assunto retirado do documento) cai na sugestão — o dia
-     * continua marcado, só não há mais texto antigo para mostrar.
+     * O que entra ALÉM das três ideias: o assunto gravado, quando não é uma
+     * delas (um coringa, outro do pilar), e o que ele acabou de escolher na
+     * lista. Vêm no topo — são a exceção do dia, e é para elas que ele vai
+     * olhar.
      */
-    const assunto: AssuntoDoDia | null =
-      (gravado ? assuntoPorId(gravado) : null) ??
-      (escolhas[data] ? assuntoPorId(escolhas[data]) : null) ??
-      sugerido
-    return { data, indice, sugerido, assunto, falado: gravado !== undefined }
+    const deFora: AssuntoDoDia[] = []
+    for (const id of [gravado, extras[data]]) {
+      if (!id || daPauta.some((ideia) => ideia.id === id) || deFora.some((i) => i.id === id)) continue
+      const assunto = assuntoPorId(id)
+      if (assunto) deFora.push(assunto)
+    }
+    const ideias = [...deFora, ...daPauta]
+    return {
+      data,
+      indice,
+      daPauta,
+      deFora,
+      ideias,
+      gravado,
+      falado: gravado !== undefined,
+      /*
+       * Dia marcado com um assunto que o banco de temas não conhece mais —
+       * marcado numa pauta anterior, ou de um assunto retirado do documento.
+       * O dia continua valendo como falado; só não há linha para mostrar.
+       */
+      gravadoSemAssunto: gravado !== undefined && !ideias.some((ideia) => ideia.id === gravado),
+    }
   })
 
-  const comPauta = dias.filter((dia) => dia.assunto !== null)
+  const comPauta = dias.filter((dia) => dia.daPauta.length > 0)
   const feitosNaSemana = comPauta.filter((dia) => dia.falado).length
-  const temLargada = dias.some((dia) => dia.sugerido?.origem === 'largada')
+  const temLargada = dias.some((dia) => dia.daPauta.some((ideia) => ideia.origem === 'largada'))
 
-  async function alternar(data: string, assunto: AssuntoDoDia, falado: boolean) {
+  function alternarAberta(data: string, id: string) {
+    setAbertas((atual) => {
+      const proximo = new Set(atual)
+      const chave = `${data}|${id}`
+      if (proximo.has(chave)) proximo.delete(chave)
+      else proximo.add(chave)
+      return proximo
+    })
+  }
+
+  /*
+   * Um dia tem UM assunto falado.
+   *
+   * Marcar a ideia que já está marcada desmarca. Marcar outra troca o
+   * registro — ele postou sobre uma coisa só, e o grupo viu uma coisa só.
+   */
+  async function marcarIdeia(data: string, id: string, gravado: string | undefined) {
     try {
-      await marcar.mutateAsync({ data, subtemaId: assunto.id, falado: !falado })
+      if (gravado === id) {
+        await marcar.mutateAsync({ data, subtemaId: id, falado: false })
+        return
+      }
+      if (gravado !== undefined) await marcar.mutateAsync({ data, subtemaId: id, falado: false })
+      await marcar.mutateAsync({ data, subtemaId: id, falado: true })
     } catch (erro) {
       toast({
         variant: 'destructive',
@@ -257,38 +475,28 @@ export default function ComunidadePage() {
     }
   }
 
-  async function escolher(data: string, id: string) {
-    setTrocando(null)
-    const dia = dias.find((d) => d.data === data)
-    if (!dia || dia.assunto?.id === id) return
-
-    if (!dia.falado) {
-      setEscolhas((atual) => {
-        const proximo = { ...atual }
-        // Voltar para a sugestão é só esquecer a escolha.
-        if (id === dia.sugerido?.id) delete proximo[data]
-        else proximo[data] = id
-        return proximo
-      })
-      return
-    }
-
-    /*
-     * Dia já marcado: a troca corrige o REGISTRO.
-     *
-     * "Marquei, mas na verdade falei de outra coisa" é o caso de uso — um
-     * coringa atropelou a pauta. Apaga e grava de novo, com o assunto certo.
-     */
+  async function desmarcarDia(data: string, gravado: string) {
     try {
-      await marcar.mutateAsync({ data, subtemaId: id, falado: false })
-      await marcar.mutateAsync({ data, subtemaId: id, falado: true })
+      await marcar.mutateAsync({ data, subtemaId: gravado, falado: false })
     } catch (erro) {
       toast({
         variant: 'destructive',
-        title: 'Não foi possível trocar o assunto',
+        title: 'Não foi possível desmarcar',
         description: errorMessage(erro),
       })
     }
+  }
+
+  /** Traz para o dia um assunto de fora das três ideias — e já o abre. */
+  function trazerParaODia(data: string, id: string) {
+    setEscolhendo(null)
+    const dia = dias.find((d) => d.data === data)
+    if (!dia) return
+    if (!dia.daPauta.some((ideia) => ideia.id === id)) {
+      setExtras((atual) => ({ ...atual, [data]: id }))
+    }
+    // Aberta de saída: quem escolheu um assunto na lista quer ler esse assunto.
+    setAbertas((atual) => new Set(atual).add(`${data}|${id}`))
   }
 
   async function copiar(pergunta: string) {
@@ -304,8 +512,8 @@ export default function ComunidadePage() {
     }
   }
 
-  const diaEmTroca = dias.find((dia) => dia.data === trocando) ?? null
-  const pilarEmTroca = diaEmTroca ? pilarDoDia(diaEmTroca.data) : null
+  const diaEscolhendo = dias.find((dia) => dia.data === escolhendo) ?? null
+  const pilarEscolhendo = diaEscolhendo ? pilarDoDia(diaEscolhendo.data) : null
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -313,7 +521,7 @@ export default function ComunidadePage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Comunidade</h1>
           <p className="text-sm text-muted-foreground">
-            Um pilar por dia da semana, um assunto por dia para o grupo de WhatsApp.
+            Um pilar por dia da semana, três ideias de assunto por dia para o grupo de WhatsApp.
           </p>
         </div>
 
@@ -369,7 +577,7 @@ export default function ComunidadePage() {
           <Rotulo>{temLargada ? 'Sequência de largada · semana da Black Friday' : 'Semana'}</Rotulo>
           {comPauta.length > 0 && (
             <p className="text-xs tabular-nums text-muted-foreground" data-progresso>
-              {feitosNaSemana} de {comPauta.length} falados
+              {feitosNaSemana} de {comPauta.length} dias falados
             </p>
           )}
         </div>
@@ -392,8 +600,8 @@ export default function ComunidadePage() {
           O gancho do mês fica na moldura da semana, e não num dia.
 
           Ele não é um assunto da fila: é o que está acontecendo no calendário
-          de quem vende moda. Serve para ele decidir se o assunto do dia vai
-          como está ou se a data comercial pede um coringa.
+          de quem vende moda. Serve para ele decidir se uma das ideias do dia
+          serve ou se a data comercial pede um coringa.
         */}
         {gancho && (
           <div className="space-y-1" data-gancho>
@@ -465,17 +673,11 @@ export default function ComunidadePage() {
 
       {/* ---------- Os sete dias ---------- */}
       <ol className="space-y-3">
-        {dias.map(({ data, indice, assunto, falado }) => {
+        {dias.map(({ data, indice, daPauta, deFora, ideias, gravado, falado, gravadoSemAssunto }) => {
           const ehHoje = data === hoje
           const [, , numeroDoDia] = data.split('-').map(Number)
           const dinamicas = dinamicasDoDia(data)
-          /*
-           * "Já falou disto" só quando a marcação é de OUTRO dia — a de hoje é
-           * o próprio check, e repeti-la embaixo seria dizer a mesma coisa
-           * duas vezes.
-           */
-          const ultimaVez = assunto ? ultimaVezDoAssunto.get(assunto.id) : undefined
-          const jaFalouAntes = ultimaVez && ultimaVez !== data ? ultimaVez : null
+          const semPauta = daPauta.length === 0
 
           return (
             <li key={data} data-dia={data}>
@@ -483,7 +685,6 @@ export default function ComunidadePage() {
                 className={cn(
                   'flex flex-col gap-4 p-4 transition-colors sm:flex-row sm:p-5',
                   ehHoje && 'ring-2 ring-primary/50',
-                  falado && 'bg-primary/[0.04]',
                 )}
               >
                 <div className="flex shrink-0 items-center gap-3 sm:w-14 sm:flex-col sm:items-center sm:gap-1">
@@ -508,138 +709,85 @@ export default function ComunidadePage() {
                       hoje
                     </span>
                   )}
+                  {falado && (
+                    <span
+                      className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground sm:mt-1"
+                      title="Dia falado"
+                      data-dia-falado
+                    >
+                      <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+                      <span className="sr-only">Dia falado</span>
+                    </span>
+                  )}
                 </div>
 
-                {assunto === null ? (
+                {semPauta ? (
                   <p className="flex-1 self-center text-sm text-muted-foreground">
                     Sem pauta: o grupo começou em {formatShortDate(INICIO_DO_GRUPO)}.
                   </p>
                 ) : (
                   <div className="min-w-0 flex-1 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="flex flex-wrap items-center gap-x-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
-                        <span data-grupo>{assunto.grupo}</span>
-                        {assunto.tema && (
-                          <span className="font-medium normal-case tracking-normal text-muted-foreground">
-                            · {assunto.tema}
-                          </span>
-                        )}
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <p
+                        className="text-xs font-semibold uppercase tracking-wide text-primary"
+                        data-pilar
+                      >
+                        {pilarDoDia(data).nome}
                       </p>
-                      <div className="flex items-center gap-1.5">
-                        {assunto.recorrente && (
-                          <span
-                            title="O dado muda toda semana, então o assunto se renova sozinho."
-                            className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[0.7rem] font-medium text-muted-foreground"
-                          >
-                            <Repeat className="h-3 w-3" aria-hidden />
-                            Recorrente
-                          </span>
-                        )}
-                        {assunto.importancia ? (
-                          <SeloDeImportancia nivel={assunto.importancia} />
-                        ) : (
-                          <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[0.7rem] font-medium text-amber-700 dark:text-amber-300">
-                            Coringa
-                          </span>
-                        )}
-                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {daPauta.length} ideias, da mais para a menos relevante
+                      </p>
                     </div>
 
-                    <h3 className="text-base font-semibold leading-snug sm:text-lg" data-assunto>
-                      {assunto.assunto}
-                    </h3>
-
-                    {/*
-                      O que falar vem antes da prova e da pergunta, na ordem
-                      em que ele monta o post: primeiro decide o que vai dizer,
-                      depois separa o que mostrar, e fecha com a pergunta.
-
-                      São pontos curtos de propósito. Um parágrafo pronto seria
-                      lido em voz alta e soaria como texto de outra pessoa; o
-                      tópico só lembra o caminho, e as palavras são dele.
-                    */}
-                    {assunto.topicos.length > 0 && (
-                      <div className="space-y-1" data-topicos>
-                        <Rotulo>O que falar</Rotulo>
-                        <ul className="space-y-1 text-sm leading-relaxed">
-                          {assunto.topicos.map((topico) => (
-                            <li key={topico} className="flex gap-2">
-                              <span
-                                className="mt-[0.55rem] h-1 w-1 shrink-0 rounded-full bg-primary/70"
-                                aria-hidden
-                              />
-                              <span>{topico}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    <div className="space-y-1">
-                      <Rotulo>
-                        {assunto.origem === 'coringa' ? 'Ângulo do post' : 'Prova para trazer'}
-                      </Rotulo>
-                      <p className="text-sm leading-relaxed">{assunto.prova}</p>
+                    <div className="space-y-2">
+                      {ideias.map((ideia) => {
+                        const ultimaVez = ultimaVezDoAssunto.get(ideia.id)
+                        return (
+                          <IdeiaDoDia
+                            key={ideia.id}
+                            ideia={ideia}
+                            aberta={abertas.has(`${data}|${ideia.id}`)}
+                            falada={gravado === ideia.id}
+                            escolhida={deFora.includes(ideia)}
+                            /*
+                             * Só quando a marcação é de OUTRO dia: a de hoje é
+                             * o próprio "Falado" na linha.
+                             */
+                            jaFalouEm={ultimaVez && ultimaVez !== data ? ultimaVez : null}
+                            onAlternar={() => alternarAberta(data, ideia.id)}
+                            onMarcar={() => void marcarIdeia(data, ideia.id, gravado)}
+                            onCopiar={() => void copiar(ideia.pergunta)}
+                          />
+                        )
+                      })}
                     </div>
 
-                    <div className="space-y-1">
-                      <Rotulo>Pergunta pro grupo</Rotulo>
-                      <div className="flex items-start gap-2 rounded-lg bg-foreground/[0.04] px-3 py-2">
-                        <p className="min-w-0 flex-1 text-sm leading-relaxed">{assunto.pergunta}</p>
+                    {gravadoSemAssunto && gravado && (
+                      <p className="text-xs text-muted-foreground" data-marcacao-antiga>
+                        Este dia está marcado como falado, com um assunto de uma pauta anterior.{' '}
                         <button
                           type="button"
-                          onClick={() => void copiar(assunto.pergunta)}
-                          aria-label="Copiar a pergunta"
-                          title="Copiar a pergunta"
-                          className="mt-0.5 shrink-0 rounded p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="font-medium text-foreground underline-offset-2 hover:underline"
+                          onClick={() => void desmarcarDia(data, gravado)}
                         >
-                          <Copy className="h-3.5 w-3.5" />
+                          Desmarcar
                         </button>
-                      </div>
-                    </div>
-
-                    {dinamicas.length > 0 && (
-                      <p className="text-sm text-muted-foreground" data-dinamicas>
-                        <span className="font-medium text-foreground/80">Também hoje: </span>
-                        {dinamicas.join(' · ')}
                       </p>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-2 pt-1">
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={falado}
-                        onClick={() => void alternar(data, assunto, falado)}
-                        className={cn(
-                          'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
-                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                          falado
-                            ? 'border-primary bg-primary text-primary-foreground'
-                            : 'border-border bg-background/60 text-foreground hover:border-primary/50',
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            'flex h-4 w-4 items-center justify-center rounded border',
-                            falado ? 'border-primary-foreground/60' : 'border-muted-foreground/50',
-                          )}
-                          aria-hidden
-                        >
-                          {falado && <Check className="h-3 w-3" strokeWidth={3} />}
-                        </span>
-                        Falei sobre esse tema
-                      </button>
-                      <Button variant="ghost" size="sm" onClick={() => setTrocando(data)}>
-                        <Shuffle className="mr-1.5 h-3.5 w-3.5" />
-                        Trocar assunto
-                      </Button>
-                      {jaFalouAntes && (
-                        <span className="text-xs text-muted-foreground">
-                          Você já falou disto em {formatShortDate(jaFalouAntes)} — vale aprofundar
-                          em vez de repetir a abertura.
-                        </span>
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                      {dinamicas.length > 0 ? (
+                        <p className="text-sm text-muted-foreground" data-dinamicas>
+                          <span className="font-medium text-foreground/80">Também hoje: </span>
+                          {dinamicas.join(' · ')}
+                        </p>
+                      ) : (
+                        <span />
                       )}
+                      <Button variant="ghost" size="sm" onClick={() => setEscolhendo(data)}>
+                        <Plus className="mr-1.5 h-3.5 w-3.5" />
+                        Outro assunto ou coringa
+                      </Button>
                     </div>
                   </div>
                 )}
@@ -649,61 +797,21 @@ export default function ComunidadePage() {
         })}
       </ol>
 
-      {/* ---------- Trocar o assunto de um dia ---------- */}
-      {diaEmTroca && pilarEmTroca && (
-        <Dialog open onOpenChange={(aberto) => !aberto && setTrocando(null)}>
+      {/* ---------- Trazer um assunto de fora das três ideias ---------- */}
+      {diaEscolhendo && pilarEscolhendo && (
+        <Dialog open onOpenChange={(aberto) => !aberto && setEscolhendo(null)}>
           <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col gap-0 p-0">
             <DialogHeader className="shrink-0 space-y-1 border-b border-border/60 px-5 py-4 text-left">
               <DialogTitle className="pr-6 text-base">
-                Assunto de {formatShortDate(diaEmTroca.data)}
+                Outro assunto para {formatShortDate(diaEscolhendo.data)}
               </DialogTitle>
               <DialogDescription className="text-xs">
-                {NOME_DO_DIA[pilarEmTroca.dia]} é dia de {pilarEmTroca.nome.toLowerCase()}. Escolha
-                outro assunto do pilar — ou um coringa, se algo aconteceu.
+                {NOME_DO_DIA[pilarEscolhendo.dia]} é dia de {pilarEscolhendo.nome.toLowerCase()}. Escolha
+                qualquer assunto do pilar — ou um coringa, se algo aconteceu. Ele entra no topo do dia.
               </DialogDescription>
             </DialogHeader>
 
             <div className="min-h-0 flex-1 space-y-5 overflow-y-auto scrollbar-thin px-5 py-4">
-              {/*
-                A sugestão da pauta só ganha linha própria quando NÃO é do
-                pilar — ou seja, na largada. Fora dela, a sugestão já está na
-                lista do pilar logo abaixo.
-              */}
-              {diaEmTroca.sugerido?.origem === 'largada' && (
-                <section className="space-y-2">
-                  <Rotulo>Sugestão da pauta</Rotulo>
-                  <OpcaoDeAssunto
-                    titulo={diaEmTroca.sugerido.assunto}
-                    detalhe={diaEmTroca.sugerido.grupo}
-                    atual={diaEmTroca.assunto?.id === diaEmTroca.sugerido.id}
-                    ultimaVez={ultimaVezDoAssunto.get(diaEmTroca.sugerido.id)}
-                    onEscolher={() => void escolher(diaEmTroca.data, diaEmTroca.sugerido!.id)}
-                  />
-                </section>
-              )}
-
-              <section className="space-y-2">
-                <Rotulo>
-                  {pilarEmTroca.nome} · {pilarEmTroca.assuntos.length} assuntos
-                </Rotulo>
-                {pilarEmTroca.assuntos.map((opcao) => (
-                  <OpcaoDeAssunto
-                    key={opcao.id}
-                    codigo={opcao.id}
-                    titulo={opcao.assunto}
-                    detalhe={
-                      opcao.id === diaEmTroca.sugerido?.id
-                        ? `${opcao.tema} · sugestão da pauta para este dia`
-                        : opcao.tema
-                    }
-                    recorrente={opcao.recorrente}
-                    atual={diaEmTroca.assunto?.id === opcao.id}
-                    ultimaVez={ultimaVezDoAssunto.get(opcao.id)}
-                    onEscolher={() => void escolher(diaEmTroca.data, opcao.id)}
-                  />
-                ))}
-              </section>
-
               <section className="space-y-2">
                 <Rotulo>Coringas · quando algo acontece, a realidade vence a pauta</Rotulo>
                 {CORINGAS.map((coringa) => (
@@ -711,11 +819,36 @@ export default function ComunidadePage() {
                     key={coringa.id}
                     titulo={coringa.gatilho}
                     detalhe={coringa.angulo}
-                    atual={diaEmTroca.assunto?.id === coringa.id}
+                    atual={diaEscolhendo.ideias.some((ideia) => ideia.id === coringa.id)}
                     ultimaVez={ultimaVezDoAssunto.get(coringa.id)}
-                    onEscolher={() => void escolher(diaEmTroca.data, coringa.id)}
+                    onEscolher={() => trazerParaODia(diaEscolhendo.data, coringa.id)}
                   />
                 ))}
+              </section>
+
+              <section className="space-y-2">
+                <Rotulo>
+                  {pilarEscolhendo.nome} · {pilarEscolhendo.assuntos.length} assuntos
+                </Rotulo>
+                {pilarEscolhendo.assuntos.map((opcao) => {
+                  const jaEstaNoDia = diaEscolhendo.ideias.some((ideia) => ideia.id === opcao.id)
+                  return (
+                    <OpcaoDeAssunto
+                      key={opcao.id}
+                      codigo={opcao.id}
+                      titulo={opcao.assunto}
+                      detalhe={
+                        jaEstaNoDia
+                          ? `${opcao.tema} · ${ROTULO_DE_IMPORTANCIA[opcao.importancia]} · já está entre as ideias deste dia`
+                          : `${opcao.tema} · ${ROTULO_DE_IMPORTANCIA[opcao.importancia]}`
+                      }
+                      recorrente={opcao.recorrente}
+                      atual={jaEstaNoDia}
+                      ultimaVez={ultimaVezDoAssunto.get(opcao.id)}
+                      onEscolher={() => trazerParaODia(diaEscolhendo.data, opcao.id)}
+                    />
+                  )
+                })}
               </section>
             </div>
           </DialogContent>
