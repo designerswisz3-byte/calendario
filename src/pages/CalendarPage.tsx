@@ -31,6 +31,7 @@ import { MonthProgress } from '@/components/calendar/MonthProgress'
 import { Gaveta } from '@/components/gaveta/Gaveta'
 import { VisorDaGaveta } from '@/components/gaveta/VisorDaGaveta'
 import { EditorDoItemGuardado } from '@/components/gaveta/EditorDoItemGuardado'
+import { LinkDoRoteiro } from '@/components/gaveta/LinkDoRoteiro'
 import { ConteudoDoItem } from '@/components/calendar/ConteudoDoItem'
 import { LegendaDeEventos } from '@/components/calendar/LegendaDeEventos'
 import { Teleprompter } from '@/components/calendar/Teleprompter'
@@ -743,7 +744,20 @@ export default function CalendarPage() {
               onSalvar={(texto) => void salvarEdicao(itemDaGavetaAberto.id, texto)}
             />
           ) : (
-            <ConteudoDoItem item={itemDaGavetaAberto} />
+            <div className="space-y-5">
+              <ConteudoDoItem item={itemDaGavetaAberto} />
+              {/*
+                O link e as versões ficam na leitura, não na edição: quem está
+                reescrevendo o roteiro não deve estar, na mesma tela, decidindo
+                se troca tudo pela versão de outra pessoa.
+              */}
+              <LinkDoRoteiro
+                // Um painel por item: o que está aberto e o "copiado" não
+                // passam de um roteiro para o outro.
+                key={itemDaGavetaAberto.id}
+                item={itemDaGavetaAberto}
+              />
+            </div>
           )}
         </VisorDaGaveta>
       )}

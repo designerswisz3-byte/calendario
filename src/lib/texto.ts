@@ -71,3 +71,67 @@ export function briefingSemOTitulo(notas: string | null | undefined) {
   if (primeira === -1) return ''
   return linhas.slice(primeira + 1).join('\n').trim()
 }
+
+// ---------------------------------------------------------------------------
+// O que mudou entre o original e uma versão
+// ---------------------------------------------------------------------------
+
+export interface LinhaDeVersao {
+  texto: string
+  /** A linha não existe no original: foi escrita ou reescrita por quem editou. */
+  nova: boolean
+}
+
+export interface ComparacaoDeRoteiro {
+  /** A versão, linha a linha, com as novas marcadas. */
+  linhas: LinhaDeVersao[]
+  /** Linhas do original que não estão mais na versão. */
+  retiradas: string[]
+  /** Nenhuma linha nova e nenhuma retirada. */
+  igual: boolean
+}
+
+/**
+ * Compara uma versão com o original, linha a linha.
+ *
+ * Roteiro é escrito em linhas curtas — uma frase por linha, um parágrafo por
+ * respiro. A linha é a unidade em que ele pensa e em que a outra pessoa mexe:
+ * "ela trocou a abertura", "cortou a terceira frase". Comparar palavra por
+ * palavra daria um texto pontilhado de marcações, mais difícil de ler do que
+ * os dois roteiros lado a lado.
+ *
+ * Uma linha conta como a mesma se o texto bate depois de aparar os espaços —
+ * recuo e espaço no fim não são mudança. Linha repetida é contada: se o
+ * original tem "Olha só." uma vez e a versão tem duas, a segunda é nova.
+ */
+export function compararRoteiros(original: string, versao: string): ComparacaoDeRoteiro {
+  const restantes = new Map<string, number>()
+  for (const linha of original.split('\n')) {
+    const chave = linha.trim()
+    if (chave) restantes.set(chave, (restantes.get(chave) ?? 0) + 1)
+  }
+
+  const linhas: LinhaDeVersao[] = versao.split('\n').map((texto) => {
+    const chave = texto.trim()
+    if (!chave) return { texto, nova: false }
+    const sobra = restantes.get(chave) ?? 0
+    if (sobra > 0) {
+      restantes.set(chave, sobra - 1)
+      return { texto, nova: false }
+    }
+    return { texto, nova: true }
+  })
+
+  // O que sobrou no mapa são as linhas do original que a versão não usou.
+  const retiradas: string[] = []
+  for (const linha of original.split('\n')) {
+    const chave = linha.trim()
+    const sobra = restantes.get(chave) ?? 0
+    if (chave && sobra > 0) {
+      retiradas.push(chave)
+      restantes.set(chave, sobra - 1)
+    }
+  }
+
+  return { linhas, retiradas, igual: retiradas.length === 0 && !linhas.some((l) => l.nova) }
+}

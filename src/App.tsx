@@ -24,6 +24,7 @@ const StoriesPage = React.lazy(() => import('@/pages/StoriesPage'))
 const LoginPage = React.lazy(() => import('@/pages/LoginPage'))
 const NotFoundPage = React.lazy(() => import('@/pages/NotFoundPage'))
 const PublicPreviewPage = React.lazy(() => import('@/pages/PublicPreviewPage'))
+const RoteiroPublicoPage = React.lazy(() => import('@/pages/RoteiroPublicoPage'))
 
 function RouteFallback({ dentroDaMoldura = false }: { dentroDaMoldura?: boolean }) {
   return (
@@ -95,6 +96,19 @@ export default function App() {
           element={
             <ErrorBoundary>
               <PublicPreviewPage />
+            </ErrorBoundary>
+          }
+        />
+
+        {/*
+          Link de edição de um roteiro: sem login. Quem tem o token lê aquele
+          roteiro e salva versões — o original só muda pela mão do dono.
+        */}
+        <Route
+          path="/roteiro/:token"
+          element={
+            <ErrorBoundary>
+              <RoteiroPublicoPage />
             </ErrorBoundary>
           }
         />

@@ -448,6 +448,42 @@ export type StorySequenciaRow = {
  * Só imagem e uma linha, de propósito: não é conteúdo planejado, é insumo. Por
  * isso não tem data e não entra na grade — o banco inteiro é a gaveta dela.
  */
+/** Um link público para outra pessoa editar um roteiro. */
+export type RoteiroLinkRow = {
+  id: string
+  user_id: string
+  calendar_item_id: string
+  /** A chave que vai no endereço. Só o dono lê esta coluna. */
+  token: string
+  /** Revogar é carimbar: o link deixa de abrir, e as versões ficam. */
+  revogado_em: string | null
+  criado_em: string
+}
+
+/** Uma versão de roteiro: salva pelo link, ou o original guardado numa troca. */
+export type RoteiroVersaoRow = {
+  id: string
+  user_id: string
+  calendar_item_id: string
+  link_id: string | null
+  /** `link`: alguém salvou pelo link. `original`: o que estava no item antes de uma troca. */
+  origem: 'link' | 'original'
+  roteiro: string
+  /** O nome que a pessoa escreveu na página do link. Só um rótulo. */
+  autor: string
+  criado_em: string
+}
+
+/** O que a página pública do link recebe. Ver a função `roteiro_por_link`. */
+export type RoteiroPorLink = {
+  titulo: string
+  /** O texto para editar: a última versão salva por este link, ou o original. */
+  roteiro: string
+  original: string
+  versoes: number
+  ultima_em: string | null
+}
+
 /** Um dia marcado como "falei sobre esse tema" na aba Comunidade. */
 export type ComunidadeFaladoRow = {
   id: string
@@ -557,6 +593,20 @@ export interface Database {
           atualizado_em?: string
         }
         Update: Partial<Omit<NotaRow, 'id' | 'user_id'>>
+        Relationships: []
+      }
+      roteiro_links: {
+        Row: RoteiroLinkRow
+        Insert: Pick<RoteiroLinkRow, 'user_id' | 'calendar_item_id'>
+        Update: Partial<Pick<RoteiroLinkRow, 'revogado_em'>>
+        Relationships: []
+      }
+      roteiro_versoes: {
+        Row: RoteiroVersaoRow
+        Insert: Pick<RoteiroVersaoRow, 'user_id' | 'calendar_item_id' | 'origem' | 'roteiro'> & {
+          autor?: string
+        }
+        Update: never
         Relationships: []
       }
       comunidade_falados: {
@@ -702,6 +752,14 @@ export interface Database {
     }
     Views: { [_ in never]: never }
     Functions: {
+      roteiro_por_link: {
+        Args: { token_do_link: string }
+        Returns: RoteiroPorLink[]
+      }
+      salvar_versao_por_link: {
+        Args: { token_do_link: string; novo_roteiro: string; nome_do_autor?: string }
+        Returns: string
+      }
       get_public_preview: {
         Args: { preview_id: string }
         Returns: PublicPreview | null
