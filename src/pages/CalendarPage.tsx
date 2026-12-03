@@ -745,18 +745,37 @@ export default function CalendarPage() {
             />
           ) : (
             <div className="space-y-5">
-              <ConteudoDoItem item={itemDaGavetaAberto} />
               {/*
-                O link e as versões ficam na leitura, não na edição: quem está
-                reescrevendo o roteiro não deve estar, na mesma tela, decidindo
-                se troca tudo pela versão de outra pessoa.
+                O link vem ANTES do roteiro, e as versões, depois.
+
+                Estavam os dois no fim, e num roteiro longo o botão de criar o
+                link ficava abaixo da dobra — invisível para quem abria o item.
+                No topo ele é a primeira coisa da janela.
+
+                Os dois ficam na leitura, não na edição: quem está reescrevendo
+                o roteiro não deve estar, na mesma tela, decidindo se troca
+                tudo pela versão de outra pessoa.
               */}
               <LinkDoRoteiro
-                // Um painel por item: o que está aberto e o "copiado" não
-                // passam de um roteiro para o outro.
-                key={itemDaGavetaAberto.id}
+                // Um painel por item: o "copiado" não passa de um roteiro
+                // para o outro.
+                key={`link-${itemDaGavetaAberto.id}`}
                 item={itemDaGavetaAberto}
+                parte="link"
+                onVerVersoes={() =>
+                  document
+                    .getElementById('versoes-do-roteiro')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
               />
+              <ConteudoDoItem item={itemDaGavetaAberto} />
+              <div id="versoes-do-roteiro">
+                <LinkDoRoteiro
+                  key={`versoes-${itemDaGavetaAberto.id}`}
+                  item={itemDaGavetaAberto}
+                  parte="versoes"
+                />
+              </div>
             </div>
           )}
         </VisorDaGaveta>

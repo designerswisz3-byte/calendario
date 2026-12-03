@@ -162,7 +162,26 @@ function Versao({
  * É por isso que dá para mandar o link para qualquer pessoa: o pior que um
  * link vazado consegue é empilhar versões, e revogar o link corta isso.
  */
-export function LinkDoRoteiro({ item }: { item: CalendarItemWithRelations }) {
+export function LinkDoRoteiro({
+  item,
+  parte,
+  onVerVersoes,
+}: {
+  item: CalendarItemWithRelations
+  /*
+   * O bloco é montado em dois lugares da janela, de propósito.
+   *
+   *   link    — no TOPO, antes do roteiro. A primeira versão punha tudo no
+   *             fim do conteúdo, e num roteiro de dois minutos o botão de
+   *             criar o link só aparecia depois de rolar a janela inteira:
+   *             para quem abria o item, a função simplesmente não existia.
+   *   versoes — DEPOIS do roteiro. É a ordem de leitura: primeiro o original,
+   *             depois o que mudaram nele.
+   */
+  parte: 'link' | 'versoes'
+  /** Leva até a lista de versões, que fica abaixo do roteiro. */
+  onVerVersoes?: () => void
+}) {
   const roteiro = item.roteiro?.trim() ?? ''
   const { data: link, error: erroDoLink, isLoading } = useLinkDoRoteiro(item.id)
   const { data: versoes = [] } = useVersoesDoRoteiro(item.id)
@@ -264,8 +283,35 @@ export function LinkDoRoteiro({ item }: { item: CalendarItemWithRelations }) {
     })
   }
 
+  if (parte === 'versoes') {
+    if (versoes.length === 0) return null
+    return (
+      <section className="space-y-2 border-t border-border/60 pt-5" data-versoes>
+        <Rotulo icone={History}>Versões · {versoes.length}</Rotulo>
+        <p className="text-xs text-muted-foreground">
+          O original é o roteiro acima. Abaixo, o que chegou pelo link — abra para ler, com o que
+          mudou em destaque.
+        </p>
+        {versoes.map((versao) => (
+          <Versao
+            key={versao.id}
+            versao={versao}
+            original={item.roteiro ?? ''}
+            aberta={abertas.has(versao.id)}
+            onAlternar={() => alternar(versao.id)}
+            onUsar={() => void usarVersao(versao)}
+            usando={usar.isPending}
+          />
+        ))}
+      </section>
+    )
+  }
+
   return (
-    <div className="space-y-5 border-t border-border/60 pt-5" data-link-do-roteiro>
+    <div
+      className="space-y-2 rounded-lg border border-border/60 bg-foreground/[0.025] p-3"
+      data-link-do-roteiro
+    >
       <section className="space-y-2">
         <Rotulo icone={Link2}>Link para outra pessoa editar</Rotulo>
 
@@ -333,24 +379,16 @@ export function LinkDoRoteiro({ item }: { item: CalendarItemWithRelations }) {
       </section>
 
       {versoes.length > 0 && (
-        <section className="space-y-2" data-versoes>
-          <Rotulo icone={History}>Versões · {versoes.length}</Rotulo>
-          <p className="text-xs text-muted-foreground">
-            O original é o roteiro acima. Abaixo, o que chegou pelo link — abra para ler, com o que
-            mudou em destaque.
-          </p>
-          {versoes.map((versao) => (
-            <Versao
-              key={versao.id}
-              versao={versao}
-              original={item.roteiro ?? ''}
-              aberta={abertas.has(versao.id)}
-              onAlternar={() => alternar(versao.id)}
-              onUsar={() => void usarVersao(versao)}
-              usando={usar.isPending}
-            />
-          ))}
-        </section>
+        <button
+          type="button"
+          onClick={onVerVersoes}
+          data-atalho-das-versoes
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <History className="h-3.5 w-3.5" aria-hidden />
+          {versoes.length === 1 ? '1 versão recebida' : `${versoes.length} versões recebidas`} — ver
+          abaixo do roteiro
+        </button>
       )}
     </div>
   )
