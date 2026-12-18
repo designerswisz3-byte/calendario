@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  NotebookPen,
   Repeat,
   Plus,
   TriangleAlert,
@@ -41,7 +42,9 @@ import {
 import { formatShortDate, todayKey } from '@/lib/date'
 import { errorMessage } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
-import { useMarcarFalado, useTemasFalados } from '@/hooks/useComunidade'
+import { NotasDoAssunto } from '@/components/comunidade/NotasDoAssunto'
+import { useMarcarFalado, useNotasDaComunidade, useTemasFalados } from '@/hooks/useComunidade'
+import { contarPalavras } from '@/lib/texto'
 
 const DIA_DA_SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 /** Pelo getUTCDay: domingo = 0. */
@@ -198,9 +201,11 @@ function IdeiaDoDia({
   falada,
   escolhida,
   jaFalouEm,
+  palavrasNasNotas,
   onAlternar,
   onMarcar,
   onCopiar,
+  onNotas,
 }: {
   ideia: AssuntoDoDia
   aberta: boolean
@@ -210,15 +215,22 @@ function IdeiaDoDia({
   escolhida: boolean
   /** A data, se já foi falada em OUTRO dia. */
   jaFalouEm: string | null
+  /** Quantas palavras ele já escreveu nas notas deste assunto. Zero = sem notas. */
+  palavrasNasNotas: number
   onAlternar: () => void
   onMarcar: () => void
   onCopiar: () => void
+  onNotas: () => void
 }) {
   const idDoPainel = React.useId()
   const detalhe = [
     ideia.origem === 'pilar' ? ideia.tema : ideia.grupo,
     escolhida && ideia.origem === 'pilar' ? 'escolhido por você' : null,
   ].filter(Boolean)
+  const temNotas = palavrasNasNotas > 0
+  const dicaDasNotas = temNotas
+    ? `Abrir as notas deste assunto (${palavrasNasNotas} ${palavrasNasNotas === 1 ? 'palavra' : 'palavras'})`
+    : 'Escrever notas: o roteiro do que você vai falar'
 
   return (
     <div
@@ -228,54 +240,87 @@ function IdeiaDoDia({
         falada ? 'border-primary/50 bg-primary/[0.06]' : 'border-border/70 bg-background/40',
       )}
     >
-      <button
-        type="button"
-        aria-expanded={aberta}
-        aria-controls={idDoPainel}
-        onClick={onAlternar}
-        className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-foreground/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-      >
-        <ChevronRight
-          className={cn(
-            'mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200',
-            aberta && 'rotate-90',
-          )}
-          aria-hidden
-        />
-        <span className="min-w-0 flex-1 space-y-0.5">
-          <span className="block text-sm font-semibold leading-snug sm:text-[0.95rem]" data-assunto>
-            {ideia.assunto}
+      {/*
+        O cabeçalho são dois botões lado a lado, e não um dentro do outro: a
+        linha abre e fecha a ideia, e o das notas abre a folha. Assim as notas
+        ficam a um toque, com a ideia aberta ou fechada.
+      */}
+      <div className="flex items-start">
+        <button
+          type="button"
+          aria-expanded={aberta}
+          aria-controls={idDoPainel}
+          onClick={onAlternar}
+          className="flex min-w-0 flex-1 items-start gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-foreground/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <ChevronRight
+            className={cn(
+              'mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200',
+              aberta && 'rotate-90',
+            )}
+            aria-hidden
+          />
+          <span className="min-w-0 flex-1 space-y-0.5">
+            <span className="block text-sm font-semibold leading-snug sm:text-[0.95rem]" data-assunto>
+              {ideia.assunto}
+            </span>
+            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+              <span>{detalhe.join(' · ')}</span>
+              {ideia.recorrente && (
+                <span
+                  className="inline-flex items-center gap-1"
+                  title="O dado muda toda semana, então o assunto se renova sozinho."
+                >
+                  <Repeat className="h-3 w-3" aria-hidden />
+                  recorrente
+                </span>
+              )}
+              {jaFalouEm && <span className="text-primary">já falado em {formatShortDate(jaFalouEm)}</span>}
+            </span>
           </span>
-          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-            <span>{detalhe.join(' · ')}</span>
-            {ideia.recorrente && (
-              <span
-                className="inline-flex items-center gap-1"
-                title="O dado muda toda semana, então o assunto se renova sozinho."
-              >
-                <Repeat className="h-3 w-3" aria-hidden />
-                recorrente
+          <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-1.5">
+            {falada && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[0.7rem] font-medium text-primary-foreground">
+                <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+                Falado
               </span>
             )}
-            {jaFalouEm && <span className="text-primary">já falado em {formatShortDate(jaFalouEm)}</span>}
+            {ideia.importancia ? (
+              <SeloDeImportancia nivel={ideia.importancia} />
+            ) : (
+              <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[0.7rem] font-medium text-amber-700 dark:text-amber-300">
+                Coringa
+              </span>
+            )}
           </span>
-        </span>
-        <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-1.5">
-          {falada && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[0.7rem] font-medium text-primary-foreground">
-              <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
-              Falado
-            </span>
+        </button>
+        <button
+          type="button"
+          onClick={onNotas}
+          aria-haspopup="dialog"
+          aria-label={dicaDasNotas}
+          title={dicaDasNotas}
+          data-botao-de-notas
+          data-tem-notas={temNotas || undefined}
+          className={cn(
+            'relative my-2 mr-2 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            temNotas
+              ? 'border-primary/40 bg-primary/10 text-primary hover:bg-primary/15'
+              : 'border-border/70 text-muted-foreground hover:border-primary/40 hover:text-foreground',
           )}
-          {ideia.importancia ? (
-            <SeloDeImportancia nivel={ideia.importancia} />
-          ) : (
-            <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[0.7rem] font-medium text-amber-700 dark:text-amber-300">
-              Coringa
-            </span>
+        >
+          <NotebookPen className="h-3.5 w-3.5" aria-hidden />
+          <span className="hidden sm:inline">Notas</span>
+          {/* No celular o botão é só o ícone: o ponto diz que ali já tem texto. */}
+          {temNotas && (
+            <span
+              className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-primary sm:hidden"
+              aria-hidden
+            />
           )}
-        </span>
-      </button>
+        </button>
+      </div>
 
       {aberta && (
         <div id={idDoPainel} className="space-y-3 border-t border-border/60 px-3 py-3 sm:pl-[2.375rem]">
@@ -326,30 +371,53 @@ function IdeiaDoDia({
             </div>
           </div>
 
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={falada}
-            onClick={onMarcar}
-            className={cn(
-              'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-              falada
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-border bg-background/60 text-foreground hover:border-primary/50',
-            )}
-          >
-            <span
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={falada}
+              onClick={onMarcar}
               className={cn(
-                'flex h-4 w-4 items-center justify-center rounded border',
-                falada ? 'border-primary-foreground/60' : 'border-muted-foreground/50',
+                'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                falada
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-background/60 text-foreground hover:border-primary/50',
               )}
-              aria-hidden
             >
-              {falada && <Check className="h-3 w-3" strokeWidth={3} />}
-            </span>
-            Falei sobre esse tema
-          </button>
+              <span
+                className={cn(
+                  'flex h-4 w-4 items-center justify-center rounded border',
+                  falada ? 'border-primary-foreground/60' : 'border-muted-foreground/50',
+                )}
+                aria-hidden
+              >
+                {falada && <Check className="h-3 w-3" strokeWidth={3} />}
+              </span>
+              Falei sobre esse tema
+            </button>
+            {/*
+              O mesmo botão do cabeçalho, com o nome por extenso. Depois de ler
+              os tópicos é aqui que o olho está, e é aqui que dá vontade de
+              escrever.
+            */}
+            <button
+              type="button"
+              onClick={onNotas}
+              aria-haspopup="dialog"
+              data-notas-por-extenso
+              className={cn(
+                'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                temNotas
+                  ? 'border-primary/40 bg-primary/10 text-primary hover:bg-primary/15'
+                  : 'border-border bg-background/60 text-foreground hover:border-primary/50',
+              )}
+            >
+              <NotebookPen className="h-4 w-4" aria-hidden />
+              {temNotas ? `Abrir notas · ${palavrasNasNotas} palavras` : 'Escrever notas'}
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -378,8 +446,25 @@ export default function ComunidadePage() {
   const [abertas, setAbertas] = React.useState<Set<string>>(() => new Set())
   const [escolhendo, setEscolhendo] = React.useState<string | null>(null)
 
+  /** O assunto cujo bloco de notas está aberto. */
+  const [notasDe, setNotasDe] = React.useState<string | null>(null)
+
   const { data: falados = [], error: erroDosFalados } = useTemasFalados()
   const marcar = useMarcarFalado()
+  const {
+    data: notas = [],
+    error: erroDasNotas,
+    isLoading: carregandoNotas,
+  } = useNotasDaComunidade()
+  /*
+   * A nota é do ASSUNTO, não do dia: o mesmo assunto volta em outras semanas,
+   * e o roteiro escrito da primeira vez é o que ele quer achar na segunda.
+   */
+  const notaDoAssunto = React.useMemo(
+    () => new Map(notas.map((nota) => [nota.assunto_id, nota.texto])),
+    [notas],
+  )
+  const assuntoDasNotas = notasDe ? assuntoPorId(notasDe) : undefined
 
   const estaSemana = segunda === segundaDaSemana(hoje)
   const gancho = ganchoDaSemana(segunda)
@@ -757,6 +842,8 @@ export default function ComunidadePage() {
                             onAlternar={() => alternarAberta(data, ideia.id)}
                             onMarcar={() => void marcarIdeia(data, ideia.id, gravado)}
                             onCopiar={() => void copiar(ideia.pergunta)}
+                            palavrasNasNotas={contarPalavras(notaDoAssunto.get(ideia.id))}
+                            onNotas={() => setNotasDe(ideia.id)}
                           />
                         )
                       })}
@@ -796,6 +883,18 @@ export default function ComunidadePage() {
           )
         })}
       </ol>
+
+      {/* ---------- O bloco de notas de um assunto ---------- */}
+      {assuntoDasNotas && (
+        <NotasDoAssunto
+          key={assuntoDasNotas.id}
+          ideia={assuntoDasNotas}
+          textoSalvo={notaDoAssunto.get(assuntoDasNotas.id) ?? ''}
+          carregando={carregandoNotas}
+          erroAoCarregar={erroDasNotas ? errorMessage(erroDasNotas) : null}
+          onFechar={() => setNotasDe(null)}
+        />
+      )}
 
       {/* ---------- Trazer um assunto de fora das três ideias ---------- */}
       {diaEscolhendo && pilarEscolhendo && (

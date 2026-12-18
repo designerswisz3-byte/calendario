@@ -20,6 +20,7 @@ export const queryKeys = {
   referenciasDeStories: () => ['stories', 'referencias'] as const,
   noticias: () => ['noticias'] as const,
   comunidadeFalados: () => ['comunidade', 'falados'] as const,
+  comunidadeNotas: () => ['comunidade', 'notas'] as const,
   roteiroLink: (itemId: string) => ['roteiro', 'link', itemId] as const,
   roteiroVersoes: (itemId: string) => ['roteiro', 'versoes', itemId] as const,
   roteiroPublico: (token: string) => ['roteiro', 'publico', token] as const,

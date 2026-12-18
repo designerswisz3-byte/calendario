@@ -2,27 +2,41 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { queryKeys } from '@/hooks/queryKeys'
 import { useAuth } from '@/components/auth/AuthProvider'
-import type { ComunidadeFaladoRow } from '@/types/database'
+import type { ComunidadeFaladoRow, ComunidadeNotaRow } from '@/types/database'
 
 type Falado = Pick<ComunidadeFaladoRow, 'data' | 'subtema_id'>
 
 /**
- * A tabela `comunidade_falados` ainda não existe neste banco.
+ * Uma tabela da aba Comunidade ainda não existe neste banco.
  *
  * O erro cru do PostgREST é "Could not find the table 'public.comunidade_falados'
  * in the schema cache", que não diz a ninguém o que fazer. A tradução diz.
  */
-function erroDeTabelaAusente(erro: { message?: string; code?: string }): Error | null {
+const MIGRACAO = {
+  comunidade_falados: {
+    arquivo: '20260914002300_comunidade.sql',
+    consequencia: 'A pauta aparece normalmente; só o "Falei sobre esse tema" depende dela.',
+  },
+  comunidade_notas: {
+    arquivo: '20260914002500_notas_da_comunidade.sql',
+    consequencia:
+      'O que você escrever fica guardado só neste aparelho até a migração ser rodada.',
+  },
+} as const
+
+function erroDeTabelaAusente(
+  erro: { message?: string; code?: string },
+  tabela: keyof typeof MIGRACAO = 'comunidade_falados',
+): Error | null {
   const texto = erro.message ?? ''
   const falta =
     erro.code === 'PGRST205' ||
     erro.code === '42P01' ||
-    (/comunidade_falados/.test(texto) && /schema cache|does not exist/i.test(texto))
+    (texto.includes(tabela) && /schema cache|does not exist/i.test(texto))
   if (!falta) return null
+  const { arquivo, consequencia } = MIGRACAO[tabela]
   return new Error(
-    'Falta rodar no Supabase a migração da aba Comunidade ' +
-      '(supabase/migrations/20260914002300_comunidade.sql). ' +
-      'A pauta aparece normalmente; só o "Falei sobre esse tema" depende dela.',
+    `Falta rodar no Supabase a migração da aba Comunidade (supabase/migrations/${arquivo}). ${consequencia}`,
   )
 }
 
@@ -111,6 +125,76 @@ export function useMarcarFalado() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: chave })
+    },
+  })
+}
+
+type Nota = Pick<ComunidadeNotaRow, 'assunto_id' | 'texto' | 'atualizado_em'>
+
+/**
+ * As notas de todos os assuntos, de uma vez.
+ *
+ * Uma busca só, e não uma por assunto: a página precisa saber, para cada uma
+ * das 21 linhas da semana, se ali já existe roteiro escrito — é isso que
+ * acende o botão. E quando ele abre o bloco, o texto já está na mão.
+ */
+export function useNotasDaComunidade() {
+  const { user } = useAuth()
+
+  return useQuery({
+    queryKey: queryKeys.comunidadeNotas(),
+    enabled: Boolean(user),
+    retry: false,
+    queryFn: async (): Promise<Nota[]> => {
+      const { data, error } = await supabase
+        .from('comunidade_notas')
+        .select('assunto_id, texto, atualizado_em')
+      if (error) throw erroDeTabelaAusente(error, 'comunidade_notas') ?? error
+      return (data ?? []) as Nota[]
+    },
+  })
+}
+
+/**
+ * Grava a nota de um assunto.
+ *
+ * Texto vazio apaga a linha: uma nota em branco deixaria o botão aceso
+ * dizendo "tem roteiro aqui" sobre um assunto que não tem nada escrito.
+ *
+ * Não invalida a busca depois de gravar. Ele continua digitando enquanto o
+ * salvamento vai e volta, e buscar de novo traria o texto de um segundo atrás
+ * para competir com o que está na tela. O cache é atualizado na mão.
+ */
+export function useSalvarNotaDaComunidade() {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+  const chave = queryKeys.comunidadeNotas()
+
+  return useMutation({
+    mutationFn: async ({ assuntoId, texto }: { assuntoId: string; texto: string }) => {
+      const atualizado_em = new Date().toISOString()
+      if (!texto.trim()) {
+        const { error } = await supabase
+          .from('comunidade_notas')
+          .delete()
+          .eq('assunto_id', assuntoId)
+        if (error) throw erroDeTabelaAusente(error, 'comunidade_notas') ?? error
+        return { assuntoId, texto: '', atualizado_em }
+      }
+      const { error } = await supabase
+        .from('comunidade_notas')
+        .upsert(
+          { user_id: user!.id, assunto_id: assuntoId, texto, atualizado_em },
+          { onConflict: 'user_id,assunto_id' },
+        )
+      if (error) throw erroDeTabelaAusente(error, 'comunidade_notas') ?? error
+      return { assuntoId, texto, atualizado_em }
+    },
+    onSuccess: ({ assuntoId, texto, atualizado_em }) => {
+      queryClient.setQueryData<Nota[]>(chave, (atual = []) => {
+        const semEsta = atual.filter((nota) => nota.assunto_id !== assuntoId)
+        return texto ? [...semEsta, { assunto_id: assuntoId, texto, atualizado_em }] : semEsta
+      })
     },
   })
 }

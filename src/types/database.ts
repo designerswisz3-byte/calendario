@@ -495,6 +495,17 @@ export type ComunidadeFaladoRow = {
   criado_em: string
 }
 
+/** O roteiro que ele escreveu para um assunto da aba Comunidade. */
+export type ComunidadeNotaRow = {
+  id: string
+  user_id: string
+  /** O assunto da pauta (`AssuntoDoDia.id`). Uma nota por assunto. */
+  assunto_id: string
+  texto: string
+  criado_em: string
+  atualizado_em: string
+}
+
 export type StoryReferenciaRow = {
   id: string
   user_id: string
@@ -613,6 +624,14 @@ export interface Database {
         Row: ComunidadeFaladoRow
         Insert: Omit<ComunidadeFaladoRow, 'id' | 'criado_em'> & { id?: string; criado_em?: string }
         Update: Partial<Omit<ComunidadeFaladoRow, 'id' | 'user_id'>>
+        Relationships: []
+      }
+      comunidade_notas: {
+        Row: ComunidadeNotaRow
+        Insert: Pick<ComunidadeNotaRow, 'user_id' | 'assunto_id' | 'texto'> & {
+          atualizado_em?: string
+        }
+        Update: Partial<Pick<ComunidadeNotaRow, 'texto' | 'atualizado_em'>>
         Relationships: []
       }
       stories_referencias: {
